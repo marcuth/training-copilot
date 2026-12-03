@@ -21,6 +21,9 @@ export interface AppSettings {
     catalogSeeded?: boolean
     trainingPlan?: TrainingPlanItem[]
     nutritionPlan?: NutritionPlan
+    firecrawlApiKey?: string
+    firecrawlBaseUrl?: string
+    webSearchEnabled?: boolean
     createdAt: string
     updatedAt: string
 }

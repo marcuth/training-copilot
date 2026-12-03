@@ -66,6 +66,10 @@ export interface PreparedTool {
     run: () => string
 }
 
+export interface AsyncPreparedTool extends Omit<PreparedTool, "run"> {
+    run: () => Promise<string>
+}
+
 function summaryOf(workout: Workout): Record<string, unknown> {
     return {
         ok: true,

@@ -15,6 +15,7 @@ import {
     LuHistory,
     LuMaximize2,
     LuMinimize2,
+    LuGlobe,
 } from "react-icons/lu"
 import {
     DropdownMenu,
@@ -30,9 +31,12 @@ import {
 } from "@/components/ui/input-group"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import { useAiSettings } from "@/contexts/ai-settings-context"
 import { useWorkouts } from "@/contexts/workouts-context"
 import { useCopilotChat } from "@/hooks/use-copilot-chat"
+import { getFirecrawlConfig } from "@/lib/ai/firecrawl"
 import { Button } from "@/components/ui/button"
+import { useNavigate } from "react-router-dom"
 import { cn } from "@/lib/utils"
 import { useState } from "react"
 
@@ -80,6 +84,18 @@ export function CopilotChat({ open, onOpenChange }: CopilotChatProps) {
     const [input, setInput] = useState("")
     const [expanded, setExpanded] = useState(false)
     const { workouts } = useWorkouts()
+    const navigate = useNavigate()
+    const { settings, updateSettings } = useAiSettings()
+    const webConfigured = getFirecrawlConfig(settings) !== null
+    const webEnabled = webConfigured && settings.webSearchEnabled !== false
+
+    const toggleWebSearch = (): void => {
+        if (!webConfigured) {
+            navigate("/settings?tab=firecrawl")
+            return
+        }
+        updateSettings({ webSearchEnabled: !webEnabled })
+    }
 
     const canSend = input.trim().length > 0 && !isStreaming
 
@@ -325,6 +341,29 @@ export function CopilotChat({ open, onOpenChange }: CopilotChatProps) {
                         disabled={isStreaming}
                     />
                     <InputGroupAddon align="block-end">
+                        <InputGroupButton
+                            type="button"
+                            size="xs"
+                            variant={webEnabled ? "secondary" : "ghost"}
+                            onClick={toggleWebSearch}
+                            aria-label={
+                                webConfigured
+                                    ? webEnabled
+                                        ? "Desligar busca na web"
+                                        : "Ligar busca na web"
+                                    : "Configurar busca na web"
+                            }
+                            title={
+                                webConfigured
+                                    ? webEnabled
+                                        ? "Desligar busca na web"
+                                        : "Ligar busca na web"
+                                    : "Configurar busca na web"
+                            }
+                        >
+                            <LuGlobe />
+                            Web {webEnabled ? "ligada" : "desligada"}
+                        </InputGroupButton>
                         <InputGroupButton
                             type="submit"
                             size="icon-sm"
