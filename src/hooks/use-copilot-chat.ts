@@ -13,8 +13,10 @@ import {
 } from "../lib/db/database-client"
 import { WORKOUT_TOOLS, prepareWorkoutTool } from "../lib/ai/workout-tools"
 import { buildCopilotSystemPrompt } from "../lib/ai/prompt-builder"
+import { prepareWebTool, WEB_TOOLS } from "../lib/ai/web-tools"
 import { useWorkouts } from "../contexts/workouts-context"
 import { createAiClient } from "../lib/ai/client-factory"
+import { getFirecrawlConfig } from "../lib/ai/firecrawl"
 import type { ChatMessage, ChatSession } from "../types"
 import { streamReply } from "../lib/ai/chat-stream"
 
@@ -85,6 +87,9 @@ export function useCopilotChat() {
 
             const settings = getSettings()
             const model = settings.activeModelId ?? provider.defaultModel
+            const webConfig = getFirecrawlConfig(settings)
+            const webEnabled =
+                webConfig !== null && settings.webSearchEnabled !== false
 
             const isFirstMessage = getMessages(sessionId).length === 0
             const userMsg = addMessage({ role: "user", content, sessionId })
@@ -133,6 +138,7 @@ export function useCopilotChat() {
                             content: buildCopilotSystemPrompt(
                                 workouts,
                                 getCatalog(),
+                                { webSearch: webEnabled },
                             ),
                         },
                         ...history.map((m) => ({
@@ -140,9 +146,18 @@ export function useCopilotChat() {
                             content: m.content,
                         })),
                     ],
-                    tools: WORKOUT_TOOLS,
-                    prepareTool: (name, args) =>
-                        prepareWorkoutTool(addWorkout, name, args),
+                    tools: webEnabled
+                        ? [...WORKOUT_TOOLS, ...WEB_TOOLS]
+                        : WORKOUT_TOOLS,
+                    prepareTool: (name, args) => {
+                        if (
+                            webConfig &&
+                            (name === "web_search" || name === "read_web_page")
+                        ) {
+                            return prepareWebTool(webConfig, name, args)
+                        }
+                        return prepareWorkoutTool(addWorkout, name, args)
+                    },
                     onActivity: setActivity,
                     onContent: (text) => {
                         fullContent = text

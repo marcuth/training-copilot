@@ -9,6 +9,7 @@ import {
     rowToProvider,
     rowToSession,
     sessionToRow,
+    workoutToRows,
 } from "./rows"
 import type {
     AiProvider,
@@ -34,6 +35,7 @@ import {
     relinkChanges,
 } from "../catalog"
 import { relinkStatements, saveWorkoutStatements } from "./workout-statements"
+import type { BackupData, BackupFile } from "../../schemas/backup"
 import type { CatalogExerciseInput } from "../../schemas/catalog"
 import type { WorkoutInput } from "../../schemas/workout"
 import { workoutFromInput } from "../workouts"
@@ -93,6 +95,82 @@ function persist(statements: SqlStatement[]): void {
 /** Aguarda todas as gravações pendentes terminarem. */
 export function flushDatabase(): Promise<void> {
     return writeQueue
+}
+
+/** Produz um backup completo do conteúdo atualmente carregado do SQLite. */
+export function exportBackup(): BackupFile {
+    return {
+        format: "training-copilot-backup",
+        version: 1,
+        exportedAt: now(),
+        data: {
+            settings: clone(cache.settings),
+            providers: clone(cache.providers),
+            catalog: clone(cache.catalog),
+            workouts: clone(cache.workouts),
+            sessions: clone(cache.sessions),
+            messages: clone(cache.messages),
+        },
+    }
+}
+
+/** Substitui todos os dados do banco numa única transação. */
+export async function restoreBackup(data: BackupData): Promise<void> {
+    await flushDatabase()
+
+    const statements: SqlStatement[] = [
+        { sql: "DELETE FROM chat_messages" },
+        { sql: "DELETE FROM chat_sessions" },
+        { sql: "DELETE FROM workout_sets" },
+        { sql: "DELETE FROM workout_exercises" },
+        { sql: "DELETE FROM workouts" },
+        { sql: "DELETE FROM exercise_catalog" },
+        { sql: "DELETE FROM ai_providers" },
+        { sql: "DELETE FROM settings" },
+    ]
+
+    if (data.settings) {
+        statements.push(
+            upsertStatement(
+                "settings",
+                { key: SETTINGS_KEY, value: JSON.stringify(data.settings) },
+                "key",
+            ),
+        )
+    }
+    statements.push(
+        ...data.providers.map((provider) =>
+            upsertStatement("ai_providers", providerToRow(provider)),
+        ),
+        ...data.catalog.map((exercise) =>
+            upsertStatement(
+                "exercise_catalog",
+                catalogToRow(exercise, catalogKey(exercise.name)),
+            ),
+        ),
+    )
+
+    for (const workout of data.workouts) {
+        const rows = workoutToRows(workout)
+        statements.push(upsertStatement("workouts", rows.workout))
+        statements.push(
+            ...rows.exercises.map((row) =>
+                upsertStatement("workout_exercises", row),
+            ),
+            ...rows.sets.map((row) => upsertStatement("workout_sets", row)),
+        )
+    }
+    statements.push(
+        ...data.sessions.map((session) =>
+            upsertStatement("chat_sessions", sessionToRow(session)),
+        ),
+        ...data.messages.map((message) =>
+            upsertStatement("chat_messages", messageToRow(message)),
+        ),
+    )
+
+    await dbBatch(statements)
+    await loadCache()
 }
 
 // ─── Inicialização ───────────────────────────────────────────────────────────

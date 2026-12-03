@@ -5,7 +5,7 @@ import type {
 } from "openai/resources/chat/completions"
 import type OpenAI from "openai"
 
-import type { PreparedTool } from "./workout-tools"
+import type { AsyncPreparedTool, PreparedTool } from "./workout-tools"
 
 /** Rodadas de ferramentas por resposta; depois disso o modelo precisa responder. */
 const MAX_TOOL_ROUNDS = 5
@@ -16,7 +16,7 @@ interface StreamReplyOptions {
     messages: ChatCompletionMessageParam[]
     /** Ferramentas que o modelo pode chamar; vazio desliga */
     tools: ChatCompletionTool[]
-    prepareTool: (name: string, args: string) => PreparedTool
+    prepareTool: (name: string, args: string) => PreparedTool | AsyncPreparedTool
     /** Recebe a resposta inteira acumulada até agora */
     onContent: (content: string) => void
     onActivity: (activity: string | null) => void
@@ -95,7 +95,7 @@ export async function streamReply({
             conversation.push({
                 role: "tool",
                 tool_call_id: call.id,
-                content: tool.run(),
+                content: await tool.run(),
             })
         }
         onActivity("Analisando o resultado")

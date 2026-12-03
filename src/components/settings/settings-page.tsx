@@ -5,12 +5,16 @@ import {
     LuSun,
     LuMonitor,
     LuPlug,
+    LuDownload,
+    LuGlobe,
 } from "react-icons/lu"
 import { useSearchParams } from "react-router-dom"
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs"
 import { AiProvidersSettings } from "./ai-providers-settings"
+import { FirecrawlSettings } from "./firecrawl-settings"
 import { useTheme } from "../../contexts/theme-context"
+import { BackupSettings } from "./backup-settings"
 import { McpSettings } from "./mcp-settings"
 import { Separator } from "../ui/separator"
 
@@ -49,6 +53,14 @@ export function SettingsPage() {
                             <TabsTrigger value="general">
                                 <LuSettings className="mr-2 h-4 w-4" />
                                 Geral
+                            </TabsTrigger>
+                            <TabsTrigger value="firecrawl">
+                                <LuGlobe className="mr-2 h-4 w-4" />
+                                Firecrawl
+                            </TabsTrigger>
+                            <TabsTrigger value="backup">
+                                <LuDownload className="mr-2 h-4 w-4" />
+                                Backup
                             </TabsTrigger>
                             <TabsTrigger value="mcp">
                                 <LuPlug className="mr-2 h-4 w-4" />
@@ -121,6 +133,23 @@ export function SettingsPage() {
                                     </p>
                                 </div>
                             </div>
+                        </TabsContent>
+
+                        <TabsContent value="firecrawl" className="space-y-6">
+                            <FirecrawlSettings />
+                        </TabsContent>
+
+                        <TabsContent value="backup" className="space-y-6">
+                            <div>
+                                <h2 className="font-heading text-lg font-bold">
+                                    Backup e restauração
+                                </h2>
+                                <p className="text-sm text-muted-foreground">
+                                    Exporte seus dados ou restaure um backup
+                                    JSON.
+                                </p>
+                            </div>
+                            <BackupSettings />
                         </TabsContent>
 
                         <TabsContent value="mcp" className="space-y-6">
