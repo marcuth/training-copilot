@@ -16,6 +16,8 @@ import type {
     CatalogExercise,
     ChatMessage,
     ChatSession,
+    NutritionPlan,
+    TrainingPlanItem,
     Workout,
 } from "../../types"
 import {
@@ -217,6 +219,24 @@ export function saveSettings(
         ),
     ])
     return clone(updated)
+}
+
+export function getTrainingPlan(): TrainingPlanItem[] {
+    return clone(cache.settings?.trainingPlan ?? [])
+}
+
+export function saveTrainingPlan(items: TrainingPlanItem[]): void {
+    saveSettings({ trainingPlan: clone(items) })
+}
+
+export function getNutritionPlan(): NutritionPlan {
+    return clone(
+        cache.settings?.nutritionPlan ?? { items: [], waterEntries: [] },
+    )
+}
+
+export function saveNutritionPlan(plan: NutritionPlan): void {
+    saveSettings({ nutritionPlan: clone(plan) })
 }
 
 // ─── AiProvider ───────────────────────────────────────────────────────────────

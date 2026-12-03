@@ -1,4 +1,11 @@
-import { LuLibrary, LuPencil, LuPlus, LuSearch, LuTrash2 } from "react-icons/lu"
+import {
+    LuExpand,
+    LuLibrary,
+    LuPencil,
+    LuPlus,
+    LuSearch,
+    LuTrash2,
+} from "react-icons/lu"
 import { useMemo, useState } from "react"
 
 import {
@@ -16,6 +23,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "../ui/select"
+import { getExerciseDemoImages } from "../../lib/exercise-demo-images"
 import { CatalogExerciseDialog } from "./catalog-exercise-dialog"
 import { useWorkouts } from "../../contexts/workouts-context"
 import { useCatalog } from "../../contexts/catalog-context"
@@ -37,6 +45,7 @@ export function CatalogPage() {
     const [editing, setEditing] = useState<CatalogExercise | null>(null)
     const [creating, setCreating] = useState(false)
     const [toDelete, setToDelete] = useState<CatalogExercise | null>(null)
+    const [viewing, setViewing] = useState<CatalogExercise | null>(null)
 
     // em quantos treinos cada exercício aparece
     const usage = useMemo(() => {
@@ -146,66 +155,119 @@ export function CatalogPage() {
                                             (exercise) =>
                                                 exercise.muscleGroup === item,
                                         )
-                                        .map((exercise) => (
-                                            <div
-                                                key={exercise.id}
-                                                className="flex items-center justify-between gap-3 py-2"
-                                            >
-                                                <div className="min-w-0">
-                                                    <p className="truncate text-sm font-medium">
-                                                        {exercise.name}
-                                                    </p>
-                                                    {(exercise.equipment ||
-                                                        exercise.notes) && (
-                                                        <p className="truncate text-xs text-muted-foreground">
-                                                            {[
-                                                                exercise.equipment,
-                                                                exercise.notes,
-                                                            ]
-                                                                .filter(Boolean)
-                                                                .join(" · ")}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                                <div className="flex shrink-0 items-center gap-1">
-                                                    {usage.has(exercise.id) && (
-                                                        <Badge
-                                                            variant="secondary"
-                                                            className="font-normal"
+                                        .map((exercise) => {
+                                            const demo = getExerciseDemoImages(
+                                                exercise.name,
+                                            )
+                                            return (
+                                                <div
+                                                    key={exercise.id}
+                                                    className="flex items-center justify-between gap-3 py-3"
+                                                >
+                                                    <div className="flex min-w-0 items-center gap-3">
+                                                        {demo ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setViewing(
+                                                                        exercise,
+                                                                    )
+                                                                }
+                                                                className="group shrink-0 rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring"
+                                                                aria-label={`Ampliar demonstração de ${exercise.name}`}
+                                                                title="Ampliar demonstração"
+                                                            >
+                                                                <div className="flex gap-1">
+                                                                    <img
+                                                                        src={
+                                                                            demo.start
+                                                                        }
+                                                                        alt=""
+                                                                        className="h-14 w-14 rounded-md object-cover transition group-hover:brightness-110"
+                                                                    />
+                                                                    <img
+                                                                        src={
+                                                                            demo.end
+                                                                        }
+                                                                        alt=""
+                                                                        className="h-14 w-14 rounded-md object-cover transition group-hover:brightness-110"
+                                                                    />
+                                                                </div>
+                                                                <span className="mt-1 flex items-center justify-center gap-1 text-[9px] text-muted-foreground">
+                                                                    <LuExpand className="h-3 w-3" />
+                                                                    Início / fim
+                                                                </span>
+                                                            </button>
+                                                        ) : (
+                                                            <span className="shrink-0 rounded-md border border-dashed border-border px-2 py-3 text-[10px] text-muted-foreground">
+                                                                Sem demonstração
+                                                            </span>
+                                                        )}
+                                                        <div className="min-w-0">
+                                                            <p className="truncate text-sm font-medium">
+                                                                {exercise.name}
+                                                            </p>
+                                                            {(exercise.equipment ||
+                                                                exercise.notes) && (
+                                                                <p className="truncate text-xs text-muted-foreground">
+                                                                    {[
+                                                                        exercise.equipment,
+                                                                        exercise.notes,
+                                                                    ]
+                                                                        .filter(
+                                                                            Boolean,
+                                                                        )
+                                                                        .join(
+                                                                            " · ",
+                                                                        )}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex shrink-0 items-center gap-1">
+                                                        {usage.has(
+                                                            exercise.id,
+                                                        ) && (
+                                                            <Badge
+                                                                variant="secondary"
+                                                                className="font-normal"
+                                                            >
+                                                                {usage.get(
+                                                                    exercise.id,
+                                                                )}{" "}
+                                                                treino(s)
+                                                            </Badge>
+                                                        )}
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="h-7 w-7"
+                                                            onClick={() =>
+                                                                setEditing(
+                                                                    exercise,
+                                                                )
+                                                            }
+                                                            aria-label={`Editar ${exercise.name}`}
                                                         >
-                                                            {usage.get(
-                                                                exercise.id,
-                                                            )}{" "}
-                                                            treino(s)
-                                                        </Badge>
-                                                    )}
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="h-7 w-7"
-                                                        onClick={() =>
-                                                            setEditing(exercise)
-                                                        }
-                                                        aria-label={`Editar ${exercise.name}`}
-                                                    >
-                                                        <LuPencil className="h-3.5 w-3.5" />
-                                                    </Button>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="h-7 w-7 text-destructive"
-                                                        onClick={() =>
-                                                            setToDelete(
-                                                                exercise,
-                                                            )
-                                                        }
-                                                        aria-label={`Excluir ${exercise.name}`}
-                                                    >
-                                                        <LuTrash2 className="h-3.5 w-3.5" />
-                                                    </Button>
+                                                            <LuPencil className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="h-7 w-7 text-destructive"
+                                                            onClick={() =>
+                                                                setToDelete(
+                                                                    exercise,
+                                                                )
+                                                            }
+                                                            aria-label={`Excluir ${exercise.name}`}
+                                                        >
+                                                            <LuTrash2 className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                    </div>
                                                 </div>
-                                            </div>
-                                        ))}
+                                            )
+                                        })}
                                 </div>
                             </div>
                         ))
@@ -223,6 +285,46 @@ export function CatalogPage() {
                 }}
                 exercise={editing}
             />
+
+            <Dialog
+                open={viewing !== null}
+                onOpenChange={(open) => !open && setViewing(null)}
+            >
+                <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-5xl">
+                    <DialogHeader>
+                        <DialogTitle>Execução: {viewing?.name}</DialogTitle>
+                        <DialogDescription>
+                            Referência visual gerada para ilustrar o movimento.
+                            Ajuste a execução à orientação do seu profissional.
+                        </DialogDescription>
+                    </DialogHeader>
+                    {viewing && getExerciseDemoImages(viewing.name) ? (
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            {(
+                                [
+                                    ["Início", "start"],
+                                    ["Final", "end"],
+                                ] as const
+                            ).map(([label, key]) => (
+                                <figure key={key} className="space-y-2">
+                                    <figcaption className="text-sm font-semibold">
+                                        {label} do movimento
+                                    </figcaption>
+                                    <img
+                                        src={
+                                            getExerciseDemoImages(
+                                                viewing.name,
+                                            )?.[key]
+                                        }
+                                        alt={`${viewing.name}: posição de ${label.toLowerCase()}`}
+                                        className="max-h-[68vh] w-full rounded-lg object-contain"
+                                    />
+                                </figure>
+                            ))}
+                        </div>
+                    ) : null}
+                </DialogContent>
+            </Dialog>
 
             <Dialog
                 open={toDelete !== null}

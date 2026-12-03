@@ -5,6 +5,7 @@ import { SidebarProvider, SidebarInset } from "./components/ui/sidebar"
 import { DashboardPage } from "./components/workout/dashboard-page"
 import { AiSettingsProvider } from "./contexts/ai-settings-context"
 import { SettingsPage } from "./components/settings/settings-page"
+import { PlanningPage } from "./components/workout/planning-page"
 import { CatalogPage } from "./components/workout/catalog-page"
 import { HistoryPage } from "./components/workout/history-page"
 import { WorkoutsProvider } from "./contexts/workouts-context"
@@ -51,6 +52,10 @@ function App() {
                                                 <Route
                                                     path="/catalog"
                                                     element={<CatalogPage />}
+                                                />
+                                                <Route
+                                                    path="/planning"
+                                                    element={<PlanningPage />}
                                                 />
                                                 <Route
                                                     path="/settings"

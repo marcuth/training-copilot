@@ -6,6 +6,7 @@ import {
     LuSettings,
     LuPlus,
     LuBot,
+    LuCalendarDays,
 } from "react-icons/lu"
 import { useNavigate, useLocation } from "react-router-dom"
 
@@ -114,6 +115,17 @@ export function AppSidebar() {
                                 >
                                     <LuLibrary className="h-4 w-4" />
                                     <span>Catálogo</span>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+                            <SidebarMenuItem>
+                                <SidebarMenuButton
+                                    isActive={isActive("/planning")}
+                                    onClick={() => navigate("/planning")}
+                                    tooltip="Planejamento"
+                                    className="text-sm"
+                                >
+                                    <LuCalendarDays className="h-4 w-4" />
+                                    <span>Planejamento</span>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
                             <SidebarMenuItem>
