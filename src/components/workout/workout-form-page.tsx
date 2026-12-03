@@ -27,6 +27,13 @@ import { PasteWorkoutDialog } from "./paste-workout-dialog"
 import { findCatalogExercise } from "../../lib/catalog"
 import { PageHeader } from "../layout/page-header"
 import { Checkbox } from "../ui/checkbox"
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "../ui/select"
 import { Textarea } from "../ui/textarea"
 import { Button } from "../ui/button"
 import { Input } from "../ui/input"
@@ -67,6 +74,9 @@ function ExerciseFields({
     const { catalog } = useCatalog()
     const name = useWatch({ control, name: `exercises.${index}.name` })
     const linked = name?.trim() ? findCatalogExercise(catalog, name) : undefined
+    const catalogExercises = [...catalog].sort((a, b) =>
+        a.name.localeCompare(b.name, "pt-BR"),
+    )
     const exerciseErrors = errors.exercises?.[index]
 
     return (
@@ -77,19 +87,46 @@ function ExerciseFields({
                         Exercício {index + 1}{" "}
                         <span className="text-destructive">*</span>
                     </Label>
-                    <Input
-                        id={`exercise-${index}`}
-                        list="exercise-names"
-                        placeholder="Ex: Supino reto"
-                        aria-invalid={!!exerciseErrors?.name}
-                        {...register(`exercises.${index}.name`)}
+                    <Controller
+                        control={control}
+                        name={`exercises.${index}.name`}
+                        render={({ field }) => (
+                            <Select
+                                value={field.value || undefined}
+                                onValueChange={field.onChange}
+                            >
+                                <SelectTrigger
+                                    id={`exercise-${index}`}
+                                    ref={field.ref}
+                                    onBlur={field.onBlur}
+                                    aria-invalid={!!exerciseErrors?.name}
+                                    className="w-full"
+                                >
+                                    <SelectValue placeholder="Selecione do catálogo" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {catalogExercises.map((exercise) => (
+                                        <SelectItem
+                                            key={exercise.id}
+                                            value={exercise.name}
+                                        >
+                                            {exercise.name} — {exercise.muscleGroup}
+                                        </SelectItem>
+                                    ))}
+                                    {name?.trim() && !linked && (
+                                        <SelectItem value={name} disabled>
+                                            {name} — cadastre no catálogo primeiro
+                                        </SelectItem>
+                                    )}
+                                </SelectContent>
+                            </Select>
+                        )}
                     />
                     <FieldError message={exerciseErrors?.name?.message} />
-                    {name?.trim() && (
+                    {name?.trim() && !linked && (
                         <p className="text-xs text-muted-foreground">
-                            {linked
-                                ? `No catálogo: ${linked.muscleGroup}`
-                                : "Fora do catálogo — adicione em Catálogo para vincular."}
+                            Cadastre este exercício no Catálogo antes de salvar
+                            o treino.
                         </p>
                     )}
                 </div>
@@ -274,6 +311,7 @@ export function WorkoutFormPage() {
         register,
         control,
         handleSubmit,
+        setError,
         formState: { errors, isSubmitting },
     } = form
     const exercises = useFieldArray({ control, name: "exercises" })
@@ -291,17 +329,8 @@ export function WorkoutFormPage() {
         })
     }
 
-    // Sugestões de nome: o catálogo e o que já foi registrado
+    // O formulário de treino só aceita exercícios já cadastrados no catálogo.
     const { catalog } = useCatalog()
-    const knownExercises = [
-        ...new Set([
-            ...catalog.map((exercise) => exercise.name),
-            ...workouts.flatMap((workout) =>
-                workout.exercises.map((exercise) => exercise.name),
-            ),
-        ]),
-    ].sort((a, b) => a.localeCompare(b, "pt-BR"))
-
     if (workoutId && !existing) {
         return (
             <div className="flex h-full flex-col items-center justify-center gap-3">
@@ -314,6 +343,16 @@ export function WorkoutFormPage() {
     }
 
     const onSubmit = (data: WorkoutInput): void => {
+        const unlinkedIndex = data.exercises.findIndex(
+            (exercise) => !findCatalogExercise(catalog, exercise.name),
+        )
+        if (unlinkedIndex >= 0) {
+            setError(`exercises.${unlinkedIndex}.name`, {
+                type: "validate",
+                message: "Selecione um exercício existente no catálogo.",
+            })
+            return
+        }
         if (existing) editWorkout(existing.id, data)
         else addWorkout(data)
         navigate("/workouts")
@@ -355,12 +394,6 @@ export function WorkoutFormPage() {
 
             <div className="flex-1 overflow-y-auto px-8 py-6">
                 <div className="mx-auto max-w-3xl space-y-6">
-                    <datalist id="exercise-names">
-                        {knownExercises.map((name) => (
-                            <option key={name} value={name} />
-                        ))}
-                    </datalist>
-
                     <div className="space-y-4 rounded-xl border border-border/50 bg-card p-6">
                         <div className="flex flex-col gap-1.5">
                             <Label htmlFor="workout-name">

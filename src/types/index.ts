@@ -19,8 +19,38 @@ export interface AppSettings {
     language: string
     /** O catálogo inicial de exercícios já foi criado */
     catalogSeeded?: boolean
+    trainingPlan?: TrainingPlanItem[]
+    nutritionPlan?: NutritionPlan
     createdAt: string
     updatedAt: string
+}
+
+export interface TrainingPlanItem {
+    id: string
+    name: string
+    plannedAt: string
+    actualDate?: string
+    completedAt?: string
+}
+
+export interface NutritionPlanItem {
+    id: string
+    name: string
+    amount: string
+    time: string
+    completedDates?: string[]
+}
+
+export interface NutritionWaterEntry {
+    id: string
+    date: string
+    amountMl: number
+}
+
+export interface NutritionPlan {
+    waterGoalMl?: number
+    items: NutritionPlanItem[]
+    waterEntries: NutritionWaterEntry[]
 }
 
 // ─── Catálogo de exercícios ─────────────────────────────────────────────────
