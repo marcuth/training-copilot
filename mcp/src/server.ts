@@ -1,5 +1,6 @@
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server"
 import type { DatabaseSync } from "node:sqlite"
+import { randomUUID } from "node:crypto"
 import { z } from "zod"
 
 import {
@@ -22,6 +23,11 @@ import {
     workoutSchema,
     type WorkoutInput,
 } from "../../src/schemas/workout"
+import {
+    foodEntryInputSchema,
+    normalizeLocalDateTime,
+    localDateTime,
+} from "../../src/schemas/wellness"
 import { MUSCLE_GROUPS, catalogExerciseSchema } from "../../src/schemas/catalog"
 import { saveWorkoutStatements } from "../../src/lib/db/workout-statements"
 import { relinkStatements } from "../../src/lib/db/workout-statements"
@@ -42,6 +48,9 @@ const INSTRUCTIONS = `Servidor do Training Copilot: o registro de treinos de mus
 - Consulte o histórico com list_workouts, get_workout, get_exercise_history e get_stats antes de opinar ou sugerir cargas.
 - O catálogo (list_catalog) guarda os exercícios com grupo muscular; ao registrar um treino, o exercício é ligado ao do catálogo que tem o mesmo nome (sem acento nem maiúsculas). Prefira os nomes do catálogo em vez de criar variações; crie exercícios novos com create_catalog_exercise (peça o grupo muscular ao usuário se não for óbvio).
 - Use list_exercises para ver o histórico por exercício (frequência, carga máxima, 1RM).
+- Use list_body_weight_entries para consultar pesos e log_body_weight para registrar ou corrigir o peso de um dia (um por dia). Só grave quando solicitado; peso em kg e data local AAAA-MM-DD.
+- Use list_food_entries para consultar anotações e log_food_entry para registrar a descrição do que o usuário comeu. Sem calorias, macros ou categorias; a data e hora são locais e podem ser informadas.
+- Antes de apagar um registro de peso ou alimentação, confirme explicitamente com o usuário; atualizar uma descrição só quando solicitado.
 - update_workout com exercises substitui TODOS os exercícios do treino; antes de editar ou excluir um treino, confirme com o usuário.
 - Escreva em português do Brasil, a não ser que o usuário peça outro idioma.
 - Não invente cargas, repetições ou datas; se faltar informação, pergunte.`
@@ -167,6 +176,208 @@ export function createServer(db: DatabaseSync, version: string): McpServer {
     const server = new McpServer(
         { name: "training-copilot", title: "Training Copilot", version },
         { instructions: INSTRUCTIONS },
+    )
+
+    server.registerTool(
+        "list_body_weight_entries",
+        {
+            description:
+                "Lista registros de peso em jejum em kg, do mais recente ao mais antigo.",
+            inputSchema: z.object({
+                from: date.optional(),
+                to: date.optional(),
+            }),
+            annotations: readOnly("Consultar pesos"),
+        },
+        ({ from, to }) => {
+            const rows = select(
+                db,
+                "SELECT * FROM body_weight_entries ORDER BY date DESC",
+            ).filter(
+                (row) =>
+                    (!from || String(row.date) >= from) &&
+                    (!to || String(row.date) <= to),
+            )
+            return reply({
+                entries: rows.map((row) => ({
+                    id: row.id,
+                    date: row.date,
+                    weightKg: row.weight_kg,
+                })),
+            })
+        },
+    )
+
+    server.registerTool(
+        "log_body_weight",
+        {
+            description:
+                "Registra ou corrige o peso em jejum de uma data. Existe no máximo um registro por dia; a chamada no mesmo dia substitui o peso anterior.",
+            inputSchema: z.object({
+                date: date.optional(),
+                weightKg: z.number().positive().max(999),
+            }),
+            annotations: writes("Registrar peso", false),
+        },
+        ({ date: entryDate, weightKg }) => {
+            const dateValue = entryDate ?? todayDate()
+            const now = new Date().toISOString()
+            const existing = select(
+                db,
+                "SELECT id, created_at FROM body_weight_entries WHERE date = ?",
+                [dateValue],
+            )[0]
+            const id = String(existing?.id ?? randomUUID())
+            const saved = transaction(db, () =>
+                db
+                    .prepare(
+                        "INSERT INTO body_weight_entries (id,date,weight_kg,created_at,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(date) DO UPDATE SET weight_kg=excluded.weight_kg,updated_at=excluded.updated_at RETURNING id",
+                    )
+                    .get(
+                        id,
+                        dateValue,
+                        weightKg,
+                        String(existing?.created_at ?? now),
+                        now,
+                    ),
+            ) as { id: string }
+            return reply({ ok: true, id: saved.id, date: dateValue, weightKg })
+        },
+    )
+
+    server.registerTool(
+        "delete_body_weight_entry",
+        {
+            description:
+                "Apaga um registro de peso pelo ID retornado na listagem. Exige pedido explícito do usuário.",
+            inputSchema: z.object({ entryId: z.string().min(1) }),
+            annotations: writes("Apagar peso", true),
+        },
+        ({ entryId }) => {
+            const result = db
+                .prepare("DELETE FROM body_weight_entries WHERE id = ?")
+                .run(entryId)
+            if (Number(result.changes) === 0)
+                throw new Error("Registro de peso não encontrado.")
+            return reply({ ok: true, deleted: entryId })
+        },
+    )
+
+    server.registerTool(
+        "list_food_entries",
+        {
+            description:
+                "Lista anotações de alimentação, mais recentes primeiro.",
+            inputSchema: z.object({
+                from: date.optional(),
+                to: date.optional(),
+                limit: z.number().int().min(1).max(MAX_LIMIT).optional(),
+            }),
+            annotations: readOnly("Consultar alimentação"),
+        },
+        ({ from, to, limit }) => {
+            const rows = select(
+                db,
+                "SELECT * FROM food_entries ORDER BY recorded_at DESC",
+            )
+                .filter((row) => {
+                    const day = String(row.recorded_at).slice(0, 10)
+                    return (!from || day >= from) && (!to || day <= to)
+                })
+                .slice(0, limit ?? 50)
+            return reply({
+                entries: rows.map((row) => ({
+                    id: row.id,
+                    description: row.description,
+                    recordedAt: row.recorded_at,
+                })),
+            })
+        },
+    )
+
+    server.registerTool(
+        "log_food_entry",
+        {
+            description:
+                "Anota o que o usuário comeu em texto livre, sem cálculos nem categorias.",
+            inputSchema: z.object({
+                description: z.string().trim().min(1).max(2000),
+                recordedAt: z.string().optional(),
+            }),
+            annotations: writes("Anotar alimentação", false),
+        },
+        ({ description, recordedAt }) => {
+            const entry = foodEntryInputSchema.parse({
+                description,
+                recordedAt: normalizeLocalDateTime(
+                    recordedAt ?? localDateTime(),
+                ),
+            })
+            const id = randomUUID()
+            const now = new Date().toISOString()
+            transaction(db, () => {
+                db.prepare(
+                    "INSERT INTO food_entries (id,description,recorded_at,created_at,updated_at) VALUES (?,?,?,?,?)",
+                ).run(id, entry.description, entry.recordedAt, now, now)
+            })
+            return reply({
+                ok: true,
+                id,
+                description: entry.description,
+                recordedAt: entry.recordedAt,
+            })
+        },
+    )
+
+    server.registerTool(
+        "update_food_entry",
+        {
+            description: "Edita uma anotação existente de alimentação pelo ID.",
+            inputSchema: z.object({
+                entryId: z.string().min(1),
+                description: z.string().trim().min(1).max(2000).optional(),
+                recordedAt: z.string().optional(),
+            }),
+            annotations: writes("Editar alimentação", true),
+        },
+        ({ entryId, description, recordedAt }) => {
+            const existing = select(
+                db,
+                "SELECT * FROM food_entries WHERE id = ?",
+                [entryId],
+            )[0]
+            if (!existing)
+                throw new Error("Registro de alimentação não encontrado.")
+            const next = foodEntryInputSchema.parse({
+                description: description ?? existing.description,
+                recordedAt: normalizeLocalDateTime(
+                    recordedAt ?? String(existing.recorded_at),
+                ),
+            })
+            const updatedAt = new Date().toISOString()
+            db.prepare(
+                "UPDATE food_entries SET description = ?, recorded_at = ?, updated_at = ? WHERE id = ?",
+            ).run(next.description, next.recordedAt, updatedAt, entryId)
+            return reply({ ok: true, id: entryId, ...next })
+        },
+    )
+
+    server.registerTool(
+        "delete_food_entry",
+        {
+            description:
+                "Apaga uma anotação de alimentação pelo ID. Exige pedido explícito do usuário.",
+            inputSchema: z.object({ entryId: z.string().min(1) }),
+            annotations: writes("Apagar alimentação", true),
+        },
+        ({ entryId }) => {
+            const result = db
+                .prepare("DELETE FROM food_entries WHERE id = ?")
+                .run(entryId)
+            if (Number(result.changes) === 0)
+                throw new Error("Registro de alimentação não encontrado.")
+            return reply({ ok: true, deleted: entryId })
+        },
     )
 
     server.registerTool(

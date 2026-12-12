@@ -8,9 +8,14 @@ import {
     getDefaultProvider,
     getSettings,
     getCatalog,
+    getBodyWeightEntries,
+    getFoodEntries,
     getWorkouts,
+    saveBodyWeightEntry,
+    createFoodEntry,
     renameChatSession,
 } from "../lib/db/database-client"
+import { WELLNESS_TOOLS, prepareWellnessTool } from "../lib/ai/wellness-tools"
 import { WORKOUT_TOOLS, prepareWorkoutTool } from "../lib/ai/workout-tools"
 import { buildCopilotSystemPrompt } from "../lib/ai/prompt-builder"
 import { prepareWebTool, WEB_TOOLS } from "../lib/ai/web-tools"
@@ -106,6 +111,8 @@ export function useCopilotChat() {
             // O contexto é lido a cada mensagem: treinos registrados (inclusive
             // pelo MCP) depois da última pergunta já entram na próxima.
             const workouts = getWorkouts()
+            const bodyWeights = getBodyWeightEntries()
+            const foodEntries = getFoodEntries()
 
             const saveAssistantMessage = (): void => {
                 // Never persist empty replies: some providers reject them
@@ -118,6 +125,8 @@ export function useCopilotChat() {
                     modelUsed: model,
                     contextUsed: JSON.stringify({
                         workoutCount: workouts.length,
+                        bodyWeightCount: bodyWeights.length,
+                        foodEntryCount: foodEntries.length,
                     }),
                 })
                 setMessages((prev) => [...prev, assistantMsg])
@@ -138,7 +147,11 @@ export function useCopilotChat() {
                             content: buildCopilotSystemPrompt(
                                 workouts,
                                 getCatalog(),
-                                { webSearch: webEnabled },
+                                {
+                                    webSearch: webEnabled,
+                                    bodyWeights,
+                                    foodEntries,
+                                },
                             ),
                         },
                         ...history.map((m) => ({
@@ -147,14 +160,27 @@ export function useCopilotChat() {
                         })),
                     ],
                     tools: webEnabled
-                        ? [...WORKOUT_TOOLS, ...WEB_TOOLS]
-                        : WORKOUT_TOOLS,
+                        ? [...WORKOUT_TOOLS, ...WELLNESS_TOOLS, ...WEB_TOOLS]
+                        : [...WORKOUT_TOOLS, ...WELLNESS_TOOLS],
                     prepareTool: (name, args) => {
                         if (
                             webConfig &&
                             (name === "web_search" || name === "read_web_page")
                         ) {
                             return prepareWebTool(webConfig, name, args)
+                        }
+                        if (
+                            name === "log_body_weight" ||
+                            name === "log_food_entry"
+                        ) {
+                            return prepareWellnessTool(
+                                {
+                                    saveWeight: saveBodyWeightEntry,
+                                    logFood: createFoodEntry,
+                                },
+                                name,
+                                args,
+                            )
                         }
                         return prepareWorkoutTool(addWorkout, name, args)
                     },

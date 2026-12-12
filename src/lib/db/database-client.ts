@@ -1,10 +1,14 @@
 import {
     assembleWorkouts,
+    bodyWeightToRow,
     catalogToRow,
+    foodEntryToRow,
     messageToRow,
     providerToRow,
     requiredText,
     rowToCatalog,
+    rowToBodyWeight,
+    rowToFoodEntry,
     rowToMessage,
     rowToProvider,
     rowToSession,
@@ -14,9 +18,11 @@ import {
 import type {
     AiProvider,
     AppSettings,
+    BodyWeightEntry,
     CatalogExercise,
     ChatMessage,
     ChatSession,
+    FoodEntry,
     NutritionPlan,
     TrainingPlanItem,
     Workout,
@@ -67,6 +73,8 @@ interface Cache {
     catalog: CatalogExercise[]
     sessions: ChatSession[]
     messages: ChatMessage[]
+    bodyWeights: BodyWeightEntry[]
+    foodEntries: FoodEntry[]
 }
 
 const cache: Cache = {
@@ -76,6 +84,8 @@ const cache: Cache = {
     catalog: [],
     sessions: [],
     messages: [],
+    bodyWeights: [],
+    foodEntries: [],
 }
 
 const SETTINGS_KEY = "app"
@@ -110,6 +120,8 @@ export function exportBackup(): BackupFile {
             workouts: clone(cache.workouts),
             sessions: clone(cache.sessions),
             messages: clone(cache.messages),
+            bodyWeights: clone(cache.bodyWeights),
+            foodEntries: clone(cache.foodEntries),
         },
     }
 }
@@ -121,6 +133,8 @@ export async function restoreBackup(data: BackupData): Promise<void> {
     const statements: SqlStatement[] = [
         { sql: "DELETE FROM chat_messages" },
         { sql: "DELETE FROM chat_sessions" },
+        { sql: "DELETE FROM food_entries" },
+        { sql: "DELETE FROM body_weight_entries" },
         { sql: "DELETE FROM workout_sets" },
         { sql: "DELETE FROM workout_exercises" },
         { sql: "DELETE FROM workouts" },
@@ -147,6 +161,14 @@ export async function restoreBackup(data: BackupData): Promise<void> {
                 "exercise_catalog",
                 catalogToRow(exercise, catalogKey(exercise.name)),
             ),
+        ),
+    )
+    statements.push(
+        ...(data.bodyWeights ?? []).map((entry) =>
+            upsertStatement("body_weight_entries", bodyWeightToRow(entry)),
+        ),
+        ...(data.foodEntries ?? []).map((entry) =>
+            upsertStatement("food_entries", foodEntryToRow(entry)),
         ),
     )
 
@@ -185,6 +207,8 @@ async function readDatabase(): Promise<Cache> {
         catalog,
         sessions,
         messages,
+        bodyWeights,
+        foodEntries,
     ] = await Promise.all([
         dbSelect("SELECT value FROM settings WHERE key = ?1", [SETTINGS_KEY]),
         dbSelect("SELECT * FROM ai_providers ORDER BY created_at"),
@@ -194,6 +218,8 @@ async function readDatabase(): Promise<Cache> {
         dbSelect("SELECT * FROM exercise_catalog ORDER BY name_key"),
         dbSelect("SELECT * FROM chat_sessions ORDER BY created_at"),
         dbSelect("SELECT * FROM chat_messages ORDER BY created_at, rowid"),
+        dbSelect("SELECT * FROM body_weight_entries ORDER BY date DESC"),
+        dbSelect("SELECT * FROM food_entries ORDER BY recorded_at DESC"),
     ])
 
     return {
@@ -205,6 +231,8 @@ async function readDatabase(): Promise<Cache> {
         catalog: catalog.map(rowToCatalog),
         sessions: sessions.map(rowToSession),
         messages: messages.map(rowToMessage),
+        bodyWeights: bodyWeights.map(rowToBodyWeight),
+        foodEntries: foodEntries.map(rowToFoodEntry),
     }
 }
 
@@ -315,6 +343,113 @@ export function getNutritionPlan(): NutritionPlan {
 
 export function saveNutritionPlan(plan: NutritionPlan): void {
     saveSettings({ nutritionPlan: clone(plan) })
+}
+
+// ─── Peso e alimentação ──────────────────────────────────────────────────────
+
+export function getBodyWeightEntries(): BodyWeightEntry[] {
+    return clone(
+        [...cache.bodyWeights].sort((a, b) => b.date.localeCompare(a.date)),
+    )
+}
+
+export function getBodyWeightForDate(
+    date: string,
+): BodyWeightEntry | undefined {
+    const entry = cache.bodyWeights.find((item) => item.date === date)
+    return entry ? clone(entry) : undefined
+}
+
+/** Salva ou corrige o peso do dia; a restrição UNIQUE(date) protege no SQLite. */
+export function saveBodyWeightEntry(
+    date: string,
+    weightKg: number,
+): BodyWeightEntry {
+    const existing = cache.bodyWeights.find((item) => item.date === date)
+    const timestamp = now()
+    const entry: BodyWeightEntry = {
+        id: existing?.id ?? generateId(),
+        date,
+        weightKg,
+        createdAt: existing?.createdAt ?? timestamp,
+        updatedAt: timestamp,
+    }
+    cache.bodyWeights = [
+        ...cache.bodyWeights.filter((item) => item.date !== date),
+        entry,
+    ]
+    persist([
+        {
+            sql: "INSERT INTO body_weight_entries (id, date, weight_kg, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(date) DO UPDATE SET id = excluded.id, weight_kg = excluded.weight_kg, updated_at = excluded.updated_at",
+            params: [
+                entry.id,
+                entry.date,
+                entry.weightKg,
+                entry.createdAt,
+                entry.updatedAt,
+            ],
+        },
+    ])
+    return clone(entry)
+}
+
+export function deleteBodyWeightEntry(id: string): void {
+    cache.bodyWeights = cache.bodyWeights.filter((item) => item.id !== id)
+    persist([
+        { sql: "DELETE FROM body_weight_entries WHERE id = ?1", params: [id] },
+    ])
+}
+
+export function getFoodEntries(): FoodEntry[] {
+    return clone(
+        [...cache.foodEntries].sort((a, b) =>
+            b.recordedAt.localeCompare(a.recordedAt),
+        ),
+    )
+}
+
+export function createFoodEntry(
+    description: string,
+    recordedAt: string,
+): FoodEntry {
+    const timestamp = now()
+    const entry: FoodEntry = {
+        id: generateId(),
+        description: description.trim(),
+        recordedAt,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+    }
+    cache.foodEntries.push(entry)
+    persist([upsertStatement("food_entries", foodEntryToRow(entry))])
+    return clone(entry)
+}
+
+export function updateFoodEntry(
+    id: string,
+    description: string,
+    recordedAt: string,
+): FoodEntry | null {
+    const index = cache.foodEntries.findIndex((item) => item.id === id)
+    if (index < 0) return null
+    cache.foodEntries[index] = {
+        ...cache.foodEntries[index],
+        description: description.trim(),
+        recordedAt,
+        updatedAt: now(),
+    }
+    persist([
+        upsertStatement(
+            "food_entries",
+            foodEntryToRow(cache.foodEntries[index]),
+        ),
+    ])
+    return clone(cache.foodEntries[index])
+}
+
+export function deleteFoodEntry(id: string): void {
+    cache.foodEntries = cache.foodEntries.filter((item) => item.id !== id)
+    persist([{ sql: "DELETE FROM food_entries WHERE id = ?1", params: [id] }])
 }
 
 // ─── AiProvider ───────────────────────────────────────────────────────────────

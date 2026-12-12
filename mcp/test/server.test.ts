@@ -116,7 +116,7 @@ test("não cria banco nem aceita outra versão de schema", () => {
 test("as ferramentas são anotadas e não expõem provedores", async () => {
     const { client } = await connect()
     const { tools } = await client.listTools()
-    assert.equal(tools.length, 13)
+    assert.equal(tools.length, 20)
     for (const tool of tools) {
         assert.doesNotMatch(tool.name, /provider|setting|chat/)
         assert.equal(
@@ -125,6 +125,37 @@ test("as ferramentas são anotadas e não expõem provedores", async () => {
             tool.name,
         )
     }
+})
+
+test("registra peso diário sem duplicar e cria/edita anotações de alimentação", async () => {
+    const { call, db } = await connect()
+    const firstWeight = await call("log_body_weight", {
+        date: "2026-12-12",
+        weightKg: 72.4,
+    })
+    const correctedWeight = await call("log_body_weight", {
+        date: "2026-12-12",
+        weightKg: 72.2,
+    })
+    assert.equal(correctedWeight.weightKg, 72.2)
+    assert.equal(
+        db.prepare("SELECT COUNT(*) AS count FROM body_weight_entries").get()
+            ?.count,
+        1,
+    )
+    assert.equal(firstWeight.date, "2026-12-12")
+
+    const food = await call("log_food_entry", {
+        description: "Arroz, feijão e frango",
+        recordedAt: "2026-12-12T12:30",
+    })
+    const updated = await call("update_food_entry", {
+        entryId: food.id,
+        description: "Arroz, feijão, frango e salada",
+    })
+    assert.equal(updated.description, "Arroz, feijão, frango e salada")
+    const listed = await call("list_food_entries", { from: "2026-12-12" })
+    assert.equal(listed.entries.length, 1)
 })
 
 test("registra, lê, edita e exclui um treino", async () => {

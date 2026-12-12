@@ -6,7 +6,12 @@ import {
     summarizeExercises,
     todayDate,
 } from "../workouts"
-import type { CatalogExercise, Workout } from "../../types"
+import type {
+    BodyWeightEntry,
+    CatalogExercise,
+    FoodEntry,
+    Workout,
+} from "../../types"
 
 /** Treinos mais recentes enviados por inteiro; o restante entra só nos resumos. */
 const RECENT_WORKOUTS = 20
@@ -14,7 +19,11 @@ const RECENT_WORKOUTS = 20
 export function buildCopilotSystemPrompt(
     workouts: Workout[],
     catalog: CatalogExercise[] = [],
-    options: { webSearch?: boolean } = {},
+    options: {
+        webSearch?: boolean
+        bodyWeights?: BodyWeightEntry[]
+        foodEntries?: FoodEntry[]
+    } = {},
 ): string {
     const today = todayDate()
     const stats = computeStats(workouts, today)
@@ -51,6 +60,22 @@ export function buildCopilotSystemPrompt(
               .join("\n")
         : "Catálogo vazio."
 
+    const bodyWeightText = options.bodyWeights?.length
+        ? options.bodyWeights
+              .slice(0, 90)
+              .map((entry) => `- ${entry.date}: ${formatKg(entry.weightKg)} kg`)
+              .join("\n")
+        : "Nenhum peso registrado."
+    const foodText = options.foodEntries?.length
+        ? options.foodEntries
+              .slice(0, 60)
+              .map(
+                  (entry) =>
+                      `- ${entry.recordedAt.replace("T", " ")}: ${entry.description}`,
+              )
+              .join("\n")
+        : "Nenhum registro de alimentação."
+
     const recentText = recent.length
         ? recent.map(describeWorkout).join("\n\n")
         : "Nenhum treino registrado ainda."
@@ -80,6 +105,12 @@ ${exercisesText}
 Os exercícios dos treinos são ligados a este catálogo pelo nome. Use-o para saber o grupo muscular de cada exercício e, ao registrar treinos, prefira os nomes daqui em vez de criar variações.
 ${catalogText}
 
+--- PESO EM JEJUM (kg, por dia) ---
+${bodyWeightText}
+
+--- ALIMENTAÇÃO ANOTADA ---
+${foodText}
+
 --- TREINOS RECENTES (do mais novo para o mais antigo, até ${RECENT_WORKOUTS}) ---
 Formato das séries: repetições × carga (kg); séries por tempo aparecem só com a duração; "falha" e "unilateral" são marcas da série. Volume = soma de repetições × carga.
 
@@ -94,6 +125,11 @@ Você tem as ferramentas log_workout_from_text e log_workout, que gravam treinos
 - Use log_workout apenas quando o treino foi descrito de um jeito que não cabe em uma lista de linhas.
 - Registre só treinos que o usuário realizou e quer guardar. Nunca registre treinos que você mesmo sugeriu, nem o mesmo treino duas vezes na conversa.
 - Depois de registrar, confirme em poucas linhas: nome, data usada e os exercícios com as séries lidas, para o usuário conferir. Se a ferramenta falhar, diga que o treino NÃO foi registrado.
+
+--- REGISTRO DE PESO E ALIMENTAÇÃO ---
+- Use log_body_weight quando o usuário informar um peso e pedir para registrar; sem data informada, use hoje. Há no máximo um registro por dia, e uma nova gravação no mesmo dia corrige a anterior.
+- Use log_food_entry para guardar uma descrição do que comeu, sem interpretar ou inventar ingredientes, calorias ou macros. Se o usuário disser quando comeu, passe a data e hora; do contrário, use agora.
+- Não transforme sugestões ou perguntas em registros sem pedido explícito. Confirme brevemente o que foi salvo.
 
 --- DIRETRIZES DE RESPOSTA ---
 1. Baseie-se nos dados acima. Não invente treinos, cargas ou recordes que não aparecem no contexto; se faltar informação, diga e pergunte.

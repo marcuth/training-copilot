@@ -3,9 +3,11 @@ import { z } from "zod"
 import type {
     AiProvider,
     AppSettings,
+    BodyWeightEntry,
     CatalogExercise,
     ChatMessage,
     ChatSession,
+    FoodEntry,
     Workout,
 } from "../types"
 
@@ -26,6 +28,8 @@ export interface BackupData {
     workouts: Workout[]
     sessions: ChatSession[]
     messages: ChatMessage[]
+    bodyWeights: BodyWeightEntry[]
+    foodEntries: FoodEntry[]
 }
 
 export interface BackupFile {
@@ -43,6 +47,8 @@ export interface BackupCounts {
     catalog: number
     sessions: number
     messages: number
+    bodyWeights: number
+    foodEntries: number
 }
 
 export interface ParsedBackup {
@@ -157,6 +163,22 @@ const messageSchema = z.object({
     createdAt: timestamp,
 })
 
+const bodyWeightSchema = z.object({
+    id: z.string().min(1),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    weightKg: z.number().positive(),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+})
+
+const foodEntrySchema = z.object({
+    id: z.string().min(1),
+    description: z.string().trim().min(1),
+    recordedAt: timestamp,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+})
+
 const sessionSchema = z.object({
     id: z.string().min(1),
     createdAt: timestamp,
@@ -176,6 +198,8 @@ const backupSchema = z.object({
         workouts: z.array(workoutSchema),
         sessions: z.array(sessionSchema),
         messages: z.array(messageSchema),
+        bodyWeights: z.array(bodyWeightSchema).default([]),
+        foodEntries: z.array(foodEntrySchema).default([]),
     }),
 })
 
@@ -227,6 +251,8 @@ export function parseBackup(text: string): ParsedBackup {
             catalog: data.catalog.length,
             sessions: data.sessions.length,
             messages: data.messages.length,
+            bodyWeights: data.bodyWeights.length,
+            foodEntries: data.foodEntries.length,
         },
     }
 }

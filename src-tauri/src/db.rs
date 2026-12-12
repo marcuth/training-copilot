@@ -16,7 +16,7 @@ pub struct Statement {
     pub params: Vec<Value>,
 }
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS settings (
@@ -78,6 +78,24 @@ CREATE TABLE IF NOT EXISTS workout_sets (
     position         INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_workout_sets_exercise ON workout_sets(exercise_id);
+
+CREATE TABLE IF NOT EXISTS body_weight_entries (
+    id         TEXT PRIMARY KEY NOT NULL,
+    date       TEXT NOT NULL UNIQUE,
+    weight_kg  REAL NOT NULL CHECK (weight_kg > 0),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_body_weight_date ON body_weight_entries(date);
+
+CREATE TABLE IF NOT EXISTS food_entries (
+    id          TEXT PRIMARY KEY NOT NULL,
+    description TEXT NOT NULL CHECK (length(trim(description)) > 0),
+    recorded_at TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_food_entries_recorded_at ON food_entries(recorded_at);
 
 CREATE TABLE IF NOT EXISTS chat_sessions (
     id         TEXT PRIMARY KEY NOT NULL,
@@ -278,9 +296,11 @@ mod tests {
             names,
             vec![
                 "ai_providers",
+                "body_weight_entries",
                 "chat_messages",
                 "chat_sessions",
                 "exercise_catalog",
+                "food_entries",
                 "settings",
                 "workout_exercises",
                 "workout_sets",
@@ -581,6 +601,48 @@ mod tests {
         assert_eq!(rows[0]["reps"], Value::Null);
         assert_eq!(rows[0]["duration_seconds"], json!(60));
         assert_eq!(rows[0]["unilateral"], json!(1));
+    }
+
+    #[test]
+    fn v3_upgrade_adds_daily_logs_without_losing_workouts() {
+        let conn = memory();
+        batch_insert_workout(&conn);
+        execute(
+            &conn,
+            "INSERT INTO workout_sets (id, exercise_id, reps, weight_kg, position) VALUES ('s', 'e', 8, 40, 0)",
+            &[],
+        )
+        .unwrap();
+        execute(&conn, "DROP INDEX idx_body_weight_date", &[]).unwrap();
+        execute(&conn, "DROP INDEX idx_food_entries_recorded_at", &[]).unwrap();
+        execute(&conn, "DROP TABLE body_weight_entries", &[]).unwrap();
+        execute(&conn, "DROP TABLE food_entries", &[]).unwrap();
+        conn.pragma_update(None, "user_version", 3).unwrap();
+
+        init(&conn).unwrap();
+
+        let old = select(&conn, "SELECT id FROM workouts WHERE id = 'w'", &[]).unwrap();
+        assert_eq!(old.len(), 1);
+        execute(
+            &conn,
+            "INSERT INTO body_weight_entries (id, date, weight_kg, created_at, updated_at) VALUES ('b1', '2026-12-12', 72.4, 'x', 'x')",
+            &[],
+        )
+        .unwrap();
+        assert!(execute(
+            &conn,
+            "INSERT INTO body_weight_entries (id, date, weight_kg, created_at, updated_at) VALUES ('b2', '2026-12-12', 73, 'x', 'x')",
+            &[],
+        )
+        .is_err());
+        execute(
+            &conn,
+            "INSERT INTO food_entries (id, description, recorded_at, created_at, updated_at) VALUES ('f1', 'Almoço', '2026-12-12T12:00', 'x', 'x')",
+            &[],
+        )
+        .unwrap();
+        let version = select(&conn, "PRAGMA user_version", &[]).unwrap();
+        assert_eq!(version[0]["user_version"], json!(SCHEMA_VERSION));
     }
 
     fn batch_insert_workout(conn: &Connection) {

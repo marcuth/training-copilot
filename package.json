@@ -17,7 +17,7 @@
         "tauri": "tauri",
         "mcp:build": "node mcp/build.mjs",
         "mcp:typecheck": "tsc -p mcp/tsconfig.json",
-        "mcp:test": "node mcp/build.mjs --tests && node --test mcp/dist/server.test.mjs mcp/dist/workout-text.test.mjs mcp/dist/workout-tools.test.mjs",
+        "mcp:test": "node mcp/build.mjs --tests && node --test mcp/dist/server.test.mjs mcp/dist/workout-text.test.mjs mcp/dist/workout-tools.test.mjs mcp/dist/wellness-tools.test.mjs",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
         "format": "prettier --write .",

@@ -2,9 +2,11 @@
 // o servidor MCP (mcp/) usa o mesmo código.
 import type {
     AiProvider,
+    BodyWeightEntry,
     CatalogExercise,
     ChatMessage,
     ChatSession,
+    FoodEntry,
     Workout,
     WorkoutExercise,
     WorkoutSet,
@@ -25,6 +27,48 @@ function optional<T extends string | number>(value: T | undefined): T | null {
 
 function optionalNumber(value: unknown): number | undefined {
     return typeof value === "number" ? value : undefined
+}
+
+export function bodyWeightToRow(
+    entry: BodyWeightEntry,
+): Record<string, SqlValue> {
+    return {
+        id: entry.id,
+        date: entry.date,
+        weight_kg: entry.weightKg,
+        created_at: entry.createdAt,
+        updated_at: entry.updatedAt,
+    }
+}
+
+export function rowToBodyWeight(row: SqlRow): BodyWeightEntry {
+    return {
+        id: requiredText(row.id),
+        date: requiredText(row.date),
+        weightKg: Number(row.weight_kg),
+        createdAt: requiredText(row.created_at),
+        updatedAt: requiredText(row.updated_at),
+    }
+}
+
+export function foodEntryToRow(entry: FoodEntry): Record<string, SqlValue> {
+    return {
+        id: entry.id,
+        description: entry.description,
+        recorded_at: entry.recordedAt,
+        created_at: entry.createdAt,
+        updated_at: entry.updatedAt,
+    }
+}
+
+export function rowToFoodEntry(row: SqlRow): FoodEntry {
+    return {
+        id: requiredText(row.id),
+        description: requiredText(row.description),
+        recordedAt: requiredText(row.recorded_at),
+        createdAt: requiredText(row.created_at),
+        updatedAt: requiredText(row.updated_at),
+    }
 }
 
 // ─── Treinos ─────────────────────────────────────────────────────────────────

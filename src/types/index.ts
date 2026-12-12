@@ -56,6 +56,24 @@ export interface NutritionPlan {
     waterEntries: NutritionWaterEntry[]
 }
 
+export interface BodyWeightEntry {
+    id: string
+    /** Dia local, no formato AAAA-MM-DD. */
+    date: string
+    weightKg: number
+    createdAt: string
+    updatedAt: string
+}
+
+export interface FoodEntry {
+    id: string
+    description: string
+    /** Data e hora local no formato AAAA-MM-DDTHH:mm. */
+    recordedAt: string
+    createdAt: string
+    updatedAt: string
+}
+
 // ─── Catálogo de exercícios ─────────────────────────────────────────────────
 
 export interface CatalogExercise {

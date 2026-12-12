@@ -91,8 +91,8 @@ export function BackupSettings() {
                     <h2 className="font-semibold">Exportar backup</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
                         Salva treinos, catálogo, conversas, provedores,
-                        configurações, planejamento e registros de água em um
-                        arquivo JSON.
+                        configurações, planejamento, água, peso e alimentação em
+                        um arquivo JSON.
                     </p>
                 </div>
                 <Button onClick={() => void handleSave()} disabled={saving}>
@@ -162,6 +162,11 @@ export function BackupSettings() {
                                 ["Exercícios", counts.exercises],
                                 ["Séries", counts.sets],
                                 ["Catálogo", counts.catalog],
+                                ["Pesos", counts.bodyWeights],
+                                [
+                                    "Registros de alimentação",
+                                    counts.foodEntries,
+                                ],
                                 ["Conversas", counts.sessions],
                                 ["Mensagens", counts.messages],
                                 ["Provedores de IA", counts.providers],

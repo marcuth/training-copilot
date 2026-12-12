@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 
+import { WellnessLogPage } from "./components/workout/wellness-log-page"
 import { WorkoutFormPage } from "./components/workout/workout-form-page"
 import { SidebarProvider, SidebarInset } from "./components/ui/sidebar"
 import { DashboardPage } from "./components/workout/dashboard-page"
@@ -56,6 +57,12 @@ function App() {
                                                 <Route
                                                     path="/planning"
                                                     element={<PlanningPage />}
+                                                />
+                                                <Route
+                                                    path="/diary"
+                                                    element={
+                                                        <WellnessLogPage />
+                                                    }
                                                 />
                                                 <Route
                                                     path="/settings"

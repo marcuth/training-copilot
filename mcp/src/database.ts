@@ -11,7 +11,7 @@ import {
 } from "../../src/lib/db/sqlite"
 
 /** Precisa acompanhar SCHEMA_VERSION em src-tauri/src/db.rs (há um teste). */
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 const APP_ID = "dev.marcuth.training-copilot"
 

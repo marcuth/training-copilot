@@ -9,6 +9,7 @@ await build({
               "mcp/test/server.test.ts",
               "mcp/test/workout-text.test.ts",
               "mcp/test/workout-tools.test.ts",
+              "mcp/test/wellness-tools.test.ts",
           ]
         : ["mcp/src/index.ts"],
     ...(tests
