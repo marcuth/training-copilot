@@ -1,6 +1,6 @@
 [package]
 name = "training-copilot"
-version = "0.1.0"
+version = "0.2.0"
 description = "AI-powered desktop copilot for your workouts"
 authors = ["Marcuth <me@marcuth.dev>"]
 edition = "2021"

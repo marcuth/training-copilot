@@ -1,7 +1,7 @@
 {
     "name": "@marcuth/training-copilot",
     "private": true,
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "AI-powered desktop copilot for your workouts. Log training, track progress and chat with an LLM that knows your history — locally, privately, with any LLM.",
     "type": "module",
     "license": "MIT",
